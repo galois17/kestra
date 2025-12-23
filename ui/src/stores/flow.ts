@@ -17,6 +17,7 @@ import {useAuthStore} from "override/stores/auth";
 import {useRoute} from "vue-router";
 import {useAxios} from "../utils/axios";
 import {defaultNamespace} from "../composables/useNamespaces";
+import {debounce} from "lodash";
 
 const textYamlHeader = {
     headers: {
@@ -109,58 +110,11 @@ export const useFlowStore = defineStore("flow", () => {
         return (values ? globalI18n.value?.t(key, values) : globalI18n.value?.t(key)) ?? key;
     };
 
-    function onSaveMetadata() {
-        flowYaml.value = YAML_UTILS.updateMetadata(flowYaml.value ?? "", metadata.value ?? {});
-        metadata.value = undefined;
-    }
-
-    const haveChange = computed(() => flowYamlOrigin.value !== flowYaml.value);
-
-    watch(haveChange, (newValue) => {
-        unsavedChangesStore.unsavedChange = newValue;
-    });
-
-    async function saveAll() {
-        if ((!haveChange.value && !isCreating.value) || flowErrors.value?.length) {
-            return;
-        }
-
-        if (!flow.value) return;
-        flowYamlOrigin.value = flowYaml.value;
-        return saveWithoutRevisionGuard();
-    }
-
-    const route = useRoute();
-
-    const getNamespace = () => {
-        return route.query.namespace || defaultNamespace();
-    }
-
-    async function save() {
-        if (flowErrors.value?.length) {
-            return;
-        }
-
-        const source = flowYaml.value;
-
-        if (source) {
-            return onEdit({source}).then((validation: any) => {
-                if (validation?.outdated && !isCreating.value) {
-                    return "confirmOutdatedSaveDialog";
-                }
-                const res = saveWithoutRevisionGuard();
-                flowYamlOrigin.value = source;
-
-                return res
-            });
-        }
-    }
-
-    async function onEdit({source, topologyVisible}: {
-        source: string,
-        editorViewType?: string,
-        topologyVisible?: boolean
-    }) {
+    async function performValidation({source, topologyVisible}: {
+            source: string,
+            editorViewType?: string,
+            topologyVisible?: boolean
+        }) {
         const flowBeforeEdit = flow.value;
         const flowOnValidation = flowParsed.value;
 
@@ -208,6 +162,67 @@ export const useFlowStore = defineStore("flow", () => {
 
                 return value;
             });
+    }
+
+    const performValidationDebounced = debounce(performValidation, 1000);
+
+    function onSaveMetadata() {
+        flowYaml.value = YAML_UTILS.updateMetadata(flowYaml.value ?? "", metadata.value ?? {});
+        metadata.value = undefined;
+    }
+
+    const haveChange = computed(() => flowYamlOrigin.value !== flowYaml.value);
+
+    watch(haveChange, (newValue) => {
+        unsavedChangesStore.unsavedChange = newValue;
+    });
+
+    async function saveAll() {
+        if ((!haveChange.value && !isCreating.value) || flowErrors.value?.length) {
+            return;
+        }
+
+        if (!flow.value) return;
+        flowYamlOrigin.value = flowYaml.value;
+        return saveWithoutRevisionGuard();
+    }
+
+    const route = useRoute();
+
+    const getNamespace = () => {
+        return route.query.namespace || defaultNamespace();
+    }
+
+    async function save() {
+        if (flowErrors.value?.length) {
+            return;
+        }
+
+        const source = flowYaml.value;
+
+        if (source) {
+            // return onEdit({source}).then((validation: any) => {
+            return performValidation({source}).then((validation: any) => {
+                if (validation?.outdated && !isCreating.value) {
+                    return "confirmOutdatedSaveDialog";
+                }
+                const res = saveWithoutRevisionGuard();
+                flowYamlOrigin.value = source;
+
+                return res
+            });
+        }
+    }
+
+    async function onEdit({source, topologyVisible}: {
+        source: string,
+        editorViewType?: string,
+        topologyVisible?: boolean
+    }) {
+        // Pass the object wrapper to the debouncer
+        performValidationDebounced({source, topologyVisible});
+        
+        return Promise.resolve();
     }
 
     const toast = makeToast(t);

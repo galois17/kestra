@@ -259,15 +259,11 @@
 
         // only validate and update graph for flow files
         if(!props.flow) return
-        // throttle the trigger of the flow update
-        clearTimeout(timeout.value);
-        timeout.value = setTimeout(() => {
-            flowStore.onEdit({
-                source: newValue,
-                editorViewType: "YAML", // this is to be opposed to the no-code editor
-                topologyVisible: true,
-            });
-        }, 1000);
+        flowStore.onEdit({
+            source: newValue,
+            editorViewType: "YAML", // this is to be opposed to the no-code editor
+            topologyVisible: true,
+        });
     }
 
     onBeforeUnmount(() => {
